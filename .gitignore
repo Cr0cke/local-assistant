@@ -1,3 +1,13 @@
+#build folders
+main.build/
+main.dist/
+main.onefile-build/
+
+#project specific
+state.json
+memory.json
+chats/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
