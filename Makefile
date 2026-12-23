@@ -3,7 +3,7 @@ PREFIX := $(HOME)/.local/bin
 PYTHON := python
 
 PY_SRCS := $(wildcard *.py actions/*.py)
-DATA_SRCS := ui.tcss
+DATA_SRCS := ui.tcss settings.example.toml
 
 .PHONY: all build install run clean
 
@@ -16,6 +16,7 @@ $(BINARY): $(PY_SRCS) $(DATA_SRCS)
 		--onefile \
 		--output-filename=$(BINARY) \
 		--include-data-files=ui.tcss=ui.tcss \
+		--include-data-files=settings.example.toml=settings.example.toml \
 		--include-package=actions \
 		--include-package=ollama \
 		--include-package=textual \

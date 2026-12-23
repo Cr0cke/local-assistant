@@ -9,6 +9,7 @@ from textual.timer import Timer
 from textual.widgets import Header, Input, Markdown, Static
 
 from bus import EventBus
+from config import SETTINGS
 
 
 class ChatMarkdown(Markdown):
@@ -17,7 +18,7 @@ class ChatMarkdown(Markdown):
 
 class AssistantShell(App):
     CSS_PATH = "ui.tcss"
-    TITLE = "Local Assistant"
+    TITLE = SETTINGS["ui"]["title"]
     ENABLE_COMMAND_PALETTE = False
 
     BINDINGS: ClassVar[list[Binding]] = [
@@ -41,7 +42,7 @@ class AssistantShell(App):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         yield VerticalScroll(id="chat")
-        yield Input(placeholder="Schreib etwas...")
+        yield Input(placeholder=SETTINGS["ui"]["placeholder"])
 
     async def on_mount(self):
         self.query_one(Input).focus()
@@ -118,5 +119,5 @@ class AssistantShell(App):
         self._active_bot_widget = None
         inp = self.query_one(Input)
         inp.disabled = False
-        inp.placeholder = "Schreib etwas..."
+        inp.placeholder = SETTINGS["ui"]["placeholder"]
         inp.focus()

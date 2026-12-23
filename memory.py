@@ -5,6 +5,7 @@ from pathlib import Path
 import ollama
 
 from bus import EventBus
+from config import SETTINGS
 
 DATA_DIR = Path.home() / ".local" / "share" / "local-assistant"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -130,6 +131,7 @@ class MemoryService:
                 ],
                 format="json",
                 stream=False,
+                keep_alive=SETTINGS["models"]["keep_alive"],
                 think=False,
                 options={"temperature": 0.1, "num_ctx": 2048},
             )

@@ -11,6 +11,8 @@ import numpy as np
 import sounddevice as sd
 from kokoro_onnx import Kokoro
 
+from config import SETTINGS
+
 MODELS_DIR = Path.home() / ".local" / "share" / "local-assistant" / "kokoro"
 MODEL_PATH = MODELS_DIR / "kokoro-v1.0.onnx"
 VOICES_PATH = MODELS_DIR / "voices-v1.0.bin"
@@ -26,22 +28,25 @@ ALLOWED_TTS_CHARS_RE = re.compile(r"[^\w\s.,!?'\"\-—:;()äöüÄÖÜß]")
 class SpeechEngine:
     def __init__(
         self,
-        voice: str = "af_heart",
-        speed: float = 1.05,
-        lang: str = "en-us",
+        voice: str | None = None,
+        speed: float | None = None,
+        lang: str | None = None,
         on_error: Callable[[str], None] | None = None,
     ):
         self.kokoro = Kokoro(str(MODEL_PATH), str(VOICES_PATH))
+        voice_cfg = voice or SETTINGS["voice"]["blend"]
 
-        if isinstance(voice, str) and "+" in voice:
-            parts = [p.strip().split("*") for p in voice.split("+")]
+        if isinstance(voice_cfg, str) and "+" in voice_cfg:
+            parts = [p.strip().split("*") for p in voice_cfg.split("+")]
             self.voice = sum(float(w) * self.kokoro.get_voice_style(name.strip()) for w, name in parts)
         else:
-            self.voice = voice
+            self.voice = voice_cfg
 
-        self.speed = float(speed)
-        self.lang = lang
+        self.speed = float(speed if speed is not None else SETTINGS["voice"]["speed"])
+        self.lang = lang or SETTINGS["voice"]["lang"]
+        self.silence_pad = int(SETTINGS["voice"]["silence_pad"])
         self.on_error = on_error
+
         self.queue: asyncio.Queue[str] = asyncio.Queue()
         self._audio_queue: asyncio.Queue[tuple[bytes, np.ndarray, int]] = asyncio.Queue(maxsize=4)
         self._tasks: list[asyncio.Task] = []
@@ -56,7 +61,6 @@ class SpeechEngine:
 
     async def speak(self, sentence: str) -> None:
         clean = self._clean_for_tts(sentence)
-        # Skip fragments that have no actual letters/numbers (e.g., "..." or "---")
         if clean and re.search(r"[a-zA-Z0-9äöüÄÖÜß]", clean):
             await self.queue.put(clean)
 
@@ -76,7 +80,6 @@ class SpeechEngine:
             print("Error clearing audio output")
 
     def _clean_for_tts(self, text: str) -> str:
-        """Strip code, URLs, *stage actions*, emojis, and formatting while keeping chat text intact."""
         text = CODE_BLOCK_RE.sub(" code block ", text)
         text = MD_LINK_RE.sub(r"\1", text)
         text = URL_RE.sub("", text)
@@ -84,16 +87,14 @@ class SpeechEngine:
         text = STAGE_ACTION_RE.sub("", text)
         text = re.sub(r"[*_~#>|]", "", text)
         text = ALLOWED_TTS_CHARS_RE.sub("", text)
-        text = re.sub(r"\s+", " ", text).strip()
-        return text
+        return re.sub(r"\s+", " ", text).strip()
 
-    def _trim_silence(self, samples: np.ndarray, threshold: float = 0.005, pad: int = 1200) -> np.ndarray:
-        """Trim Kokoro's leading/trailing dead air while keeping a 50ms breath (1200 samples @ 24kHz)."""
+    def _trim_silence(self, samples: np.ndarray, threshold: float = 0.005) -> np.ndarray:
         non_silent = np.flatnonzero(np.abs(samples) > threshold)
         if non_silent.size == 0:
             return samples
-        start = max(0, int(non_silent[0]) - pad)
-        end = min(samples.size, int(non_silent[-1]) + pad)
+        start = max(0, int(non_silent[0]) - self.silence_pad)
+        end = min(samples.size, int(non_silent[-1]) + self.silence_pad)
         return samples[start:end]
 
     def _encode_wav(self, samples: np.ndarray, rate: int) -> bytes:
@@ -109,10 +110,7 @@ class SpeechEngine:
 
     def _play_interruptible(self, wav_bytes: bytes, samples: np.ndarray, rate: int) -> None:
         if shutil.which("pw-play"):
-            self._proc = subprocess.Popen(
-                ["pw-play", "-"],
-                stdin=subprocess.PIPE,
-            )
+            self._proc = subprocess.Popen(["pw-play", "-"], stdin=subprocess.PIPE)
             self._proc.communicate(input=wav_bytes)
         else:
             sd.play(samples, rate, device=8)
@@ -150,26 +148,11 @@ class SpeechEngine:
                 if self.on_error:
                     self.on_error(msg)
             finally:
-                self._audio_queue.task_done()
+                self.audio_queue.task_done()  # pyright: ignore[reportAttributeAccessIssue]
 
     def _dynamic_speed(self, sentence: str) -> float:
-        """Adjust speaking cadence slightly based on punctuation for more expressive delivery."""
         if sentence.endswith("!"):
-            return min(self.speed * 1.05, 1.15)  # Slightly faster & brighter on excitement
+            return min(self.speed * 1.05, 1.15)
         if sentence.endswith(("?", "...", "-", "—")):
-            return max(self.speed * 0.94, 0.85)  # Slightly softer/slower on questions or trailing thoughts
+            return max(self.speed * 0.94, 0.85)
         return self.speed
-
-
-if __name__ == "__main__":
-
-    async def _test():
-        engine = SpeechEngine(on_error=print)
-        engine.start()
-        await engine.speak("PipeWire speech is working on Arch Linux.")
-        await engine.speak("And the second sentence follows right away.")
-        await asyncio.sleep(0.1)
-        await engine.queue.join()
-        await engine._audio_queue.join()
-
-    asyncio.run(_test())
