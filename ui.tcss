@@ -1,0 +1,47 @@
+Screen {
+    background: #0d1017;
+    color: #e6edf3;
+}
+
+Header {
+    background: #161b22;
+    color: #457ec0;
+}
+
+#chat {
+    height: 1fr;
+    padding: 1 2;
+    scrollbar-gutter: stable;
+}
+
+.user-msg {
+    background: #161b22;
+    border-left: thick #58a6ff;
+    color: #cde3ff;
+    padding: 0 1;
+    margin-bottom: 1;
+}
+
+.bot-msg {
+    background: #141923;
+    border-left: thick #f778ba;
+    color: #f0f6fc;
+    padding: 0 1;
+    margin-bottom: 1;
+}
+
+Input {
+    dock: bottom;
+    background: #0d1017;
+    border: tall #30363d;
+    padding: 0 1;
+}
+
+Input:focus {
+    border: tall #457ec0;
+}
+
+Input:disabled {
+    opacity: 0.5;
+    border: tall #21262d;
+}
