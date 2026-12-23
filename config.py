@@ -64,14 +64,44 @@ DEFAULTS: dict = {
         "placeholder": "Schreib etwas...",
     },
     "prompt": {
-        "system": "You are a helpful desktop assistant.",
+        "system": "You are a helpful Desktop Assistant",
     },
 }
 
 
+def _format_toml_value(val: object) -> str:
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, (int, float)):
+        return str(val)
+    if isinstance(val, list):
+        items = ", ".join(f'"{str(x).replace(chr(34), chr(92) + chr(34))}"' for x in val)
+        return f"[{items}]"
+    text = str(val)
+    if "\n" in text:
+        return f'"""\n{text}\n"""'
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def write_default_toml(target: Path) -> None:
+    """Serialize DEFAULTS into a clean TOML file."""
+    lines: list[str] = []
+    for section, values in DEFAULTS.items():
+        lines.append(f"[{section}]")
+        for key, val in values.items():
+            lines.append(f"{key} = {_format_toml_value(val)}")
+        lines.append("")
+    target.write_text("\n".join(lines), encoding="utf-8")
+
+
 def load_settings() -> dict:
-    if not USER_CONFIG_PATH.exists() and DEFAULT_CONFIG_PATH.exists():
-        shutil.copy2(DEFAULT_CONFIG_PATH, USER_CONFIG_PATH)
+    """Load settings from ~/.local/share/local-assistant/settings.toml, creating it if missing."""
+    if not USER_CONFIG_PATH.exists():
+        if DEFAULT_CONFIG_PATH.exists():
+            shutil.copy2(DEFAULT_CONFIG_PATH, USER_CONFIG_PATH)
+        else:
+            write_default_toml(USER_CONFIG_PATH)
 
     if USER_CONFIG_PATH.exists():
         try:
@@ -84,3 +114,8 @@ def load_settings() -> dict:
 
 
 SETTINGS = load_settings()
+
+if __name__ == "__main__":
+    out_path = Path(__file__).resolve().parent / "settings.example.toml"
+    write_default_toml(out_path)
+    print(f"Wrote default config to {out_path}")
